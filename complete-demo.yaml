@@ -17,6 +17,13 @@ spec:
       containers:
       - name: carts-db
         image: centos/mongodb-34-centos7
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - name: mongo
           containerPort: 27017
@@ -37,7 +44,7 @@ spec:
           emptyDir:
             medium: Memory
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -72,12 +79,24 @@ spec:
       containers:
       - name: carts
         image: weaveworksdemos/carts:0.4.8
+        command:
+          - /usr/local/bin/java.sh
+          - -jar
+          - ./app.jar
+          - --port=8080
         ports:
-         - containerPort: 80
+         - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         #startupProbe:
         #  httpGet:
         #    path: /
-        #    port: 80
+        #    port: 8080
         #  failureThreshold: 30
         #  periodSeconds: 10
         env:
@@ -95,7 +114,7 @@ spec:
           emptyDir:
             medium: Memory
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -107,7 +126,7 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: carts
 ---
@@ -130,6 +149,13 @@ spec:
       containers:
       - name: catalogue-db
         image: mosuke5/sockshop-catalogue-db@sha256:e9c9192a81991ab1acf2dcc5819f0b0eb513d04e80fa21ae1b869bc5ba810c40
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         env:
           - name: MYSQL_USER
             value: catalogue_user
@@ -147,7 +173,7 @@ spec:
         - name: mysql
           containerPort: 3306
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -182,14 +208,28 @@ spec:
       containers:
       - name: catalogue
         image: mosuke5/sockshop-catalogue:a04de03
+        # /app in this image has the cap_net_bind_service file capability, which
+        # the kernel refuses to execute when all capabilities are dropped. Copying
+        # the binary removes the file capability so it can run as an arbitrary UID.
+        command:
+          - /bin/sh
+          - -c
+          - cp /app /tmp/catalogue && chmod +x /tmp/catalogue && exec /tmp/catalogue -port=8080
         #image: weaveworksdemos/catalogue:0.3.5
         #env:
         #- name: ZIPKIN
         #  value: http://zipkin:9411/api/v1/spans
         ports:
-        - containerPort: 80
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -201,7 +241,7 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: catalogue
 ---
@@ -223,10 +263,17 @@ spec:
       containers:
       - name: front-end
         image: mosuke5/front-end:master-7ad6254
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - containerPort: 8079
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -278,6 +325,13 @@ spec:
       containers:
       - name: orders-db
         image: centos/mongodb-34-centos7
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - name: mongo
           containerPort: 27017
@@ -298,7 +352,7 @@ spec:
           emptyDir:
             medium: Memory
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -333,6 +387,11 @@ spec:
       containers:
       - name: orders
         image: weaveworksdemos/orders:0.4.7
+        command:
+          - /usr/local/bin/java.sh
+          - -jar
+          - ./app.jar
+          - --port=8080
         env:
          - name: ZIPKIN
            value: zipkin
@@ -341,7 +400,14 @@ spec:
          - name: db
            value: sock-user:password@orders-db
         ports:
-        - containerPort: 80
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         volumeMounts:
         - mountPath: /tmp
           name: tmp-volume
@@ -350,7 +416,7 @@ spec:
           emptyDir:
             medium: Memory
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -362,7 +428,7 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: orders
 ---
@@ -384,14 +450,24 @@ spec:
     spec:
       containers:
       - name: payment
-        image: weaveworksdemos/payment:0.4.3
+        image: weaveworksdemos/payment@sha256:a6ed3679cfb4e3ef8bfb5b7a78c6703e06250a04f1ca29f2a967b06eccbe0649
+        command:
+          - /app
+          - -port=8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         env:
         - name: ZIPKIN
           value: http://zipkin:9411/api/v1/spans
         ports:
-        - containerPort: 80
+        - containerPort: 8080
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -403,7 +479,7 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: payment
 ---
@@ -426,10 +502,22 @@ spec:
       containers:
       - name: queue-master
         image: weaveworksdemos/queue-master:0.3.1
+        command:
+          - /usr/local/bin/java.sh
+          - -jar
+          - ./app.jar
+          - --port=8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
-        - containerPort: 80
+        - containerPort: 8080
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -443,7 +531,7 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: queue-master
 ---
@@ -466,10 +554,17 @@ spec:
       containers:
       - name: rabbitmq
         image: rabbitmq:3.6.8
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - containerPort: 5672
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -507,13 +602,25 @@ spec:
       containers:
       - name: shipping
         image: weaveworksdemos/shipping:0.4.8
+        command:
+          - /usr/local/bin/java.sh
+          - -jar
+          - ./app.jar
+          - --port=8080
         env:
          - name: ZIPKIN
            value: zipkin
          - name: JAVA_OPTS
            value: -Xms64m -Xmx128m -XX:PermSize=32m -XX:MaxPermSize=64m -XX:+UseG1GC -Djava.security.egd=file:/dev/urandom
         ports:
-        - containerPort: 80
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         volumeMounts:
         - mountPath: /tmp
           name: tmp-volume
@@ -522,7 +629,7 @@ spec:
           emptyDir:
             medium: Memory
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -534,7 +641,7 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: shipping
 ---
@@ -558,6 +665,13 @@ spec:
       - name: user-db
         image: mosuke5/sockshop-user-db@sha256:7633a123fe2a1e6191fd37cad6d4f07bfb2acdc3a634e27c226df3ae21357da0
         #image: centos/mongodb-34-centos7
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - name: mongo
           containerPort: 27017
@@ -582,7 +696,7 @@ spec:
           emptyDir:
             medium: Memory
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -616,9 +730,19 @@ spec:
     spec:
       containers:
       - name: user
-        image: weaveworksdemos/user:0.4.7
+        image: weaveworksdemos/user@sha256:70d661e5a5a76a3ced6d271834d0f5ebd2464a0775cb4a54eae91062b1b9a067
+        command:
+          - /user
+          - -port=8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
-        - containerPort: 80
+        - containerPort: 8080
         env:
         - name: MONGO_USER
           value: sock-user
@@ -629,7 +753,7 @@ spec:
         - name: ZIPKIN
           value: http://zipkin:9411/api/v1/spans
       nodeSelector:
-        beta.kubernetes.io/os: linux
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service
@@ -641,6 +765,6 @@ spec:
   ports:
     # the port that this service should serve on
   - port: 80
-    targetPort: 80
+    targetPort: 8080
   selector:
     name: user
